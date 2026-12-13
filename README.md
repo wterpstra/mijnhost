@@ -6,6 +6,18 @@ This package implements the libdns interfaces for the [Mijn Host API](https://mi
 
 To authenticate, you need to create an api key [here](https://mijn.host/cp/account/api/).
 
+The key can be a personal access token (`mh_pat_...`, scope `domains:write`) or
+an older API key.
+
+## How records are changed
+
+Records are added, changed and deleted one at a time. The provider never replaces
+a whole zone, so records it was not asked to change are not touched. A call with
+several records is not atomic.
+
+Adding a value that already exists is an error, except for `_acme-challenge` TXT
+records, so that an interrupted certificate request can be tried again.
+
 ## Example
 
 Here's a minimal example of how to get all your DNS records using this `libdns` provider
@@ -78,7 +90,6 @@ To enable debugging, simply set the `debugging` property to `true`:
 [c] GET /api/v2/domains/example.nl/dns HTTP/1.1
 [c] Host: mijn.host
 [c] Accept: application/json
-[c] Api-Key: ***************************
 [c] Content-Type: application/json
 [c] User-Agent: libdns-client/1.0
 [c] 

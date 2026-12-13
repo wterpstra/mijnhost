@@ -2,6 +2,17 @@ package client
 
 import (
 	"errors"
+	"fmt"
+	"net/http"
+	"strings"
+)
+
+var (
+	// ErrRecordExists is returned when adding a value that the record set
+	// already has.
+	ErrRecordExists = errors.New("mijn.host: DNS record already exists")
+	// ErrRecordNotFound is returned when deleting a record that does not exist.
+	ErrRecordNotFound = errors.New("mijn.host: DNS record not found")
 )
 
 type status struct {
@@ -9,25 +20,27 @@ type status struct {
 	StatusDescription string `json:"status_description"`
 }
 
-func (s status) Code() int {
-	return s.Status
+// APIError is a request that the API refused.
+type APIError struct {
+	Code        int
+	Description string
 }
 
-func (s status) CodeDescription() string {
-	return s.StatusDescription
+func (e *APIError) Error() string {
+	return fmt.Sprintf("mijn.host: %s (status %d)", e.Description, e.Code)
 }
 
-func (s status) Error() error {
-
-	if 200 != s.Status {
-		return errors.New(s.StatusDescription)
+func (e *APIError) Is(target error) bool {
+	switch target {
+	case ErrRecordExists:
+		return isExistsMessage(e.Description)
+	case ErrRecordNotFound:
+		return e.Code == http.StatusNotFound && strings.Contains(strings.ToLower(e.Description), "record not found")
 	}
 
-	return nil
+	return false
 }
 
-type StatusResponse interface {
-	Code() int
-	CodeDescription() string
-	Error() error
+func isExistsMessage(description string) bool {
+	return strings.Contains(strings.ToLower(description), "record already exists")
 }

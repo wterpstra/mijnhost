@@ -1,114 +1,57 @@
 package client
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
+	"errors"
 	"net/http"
-	"time"
-
-	"github.com/libdns/libdns"
-	"github.com/pbergman/libdns-provider"
 )
 
 type DNSRecord struct {
 	Type  string `json:"type"`
 	Name  string `json:"name"`
 	Value string `json:"value"`
-	TTL   int    `json:"ttl"`
+	// TTL in seconds. Left out, a record set keeps its TTL, or gets 3600 when
+	// it is new.
+	TTL int `json:"ttl,omitempty"`
+	// OldValue is the value to replace, only used by UpdateRecord.
+	OldValue string `json:"old_value,omitempty"`
 }
 
-func MarshallRRRecord(data *DNSRecord, zone string) *libdns.RR {
-	return &libdns.RR{
-		Name: libdns.RelativeName(data.Name, zone),
-		Type: data.Type,
-		TTL:  time.Duration(data.TTL) * time.Second,
-		Data: data.Value,
-	}
+type recordPayload struct {
+	Record DNSRecord `json:"record"`
 }
 
-func MarshallDNSRecords(data *libdns.RR, zone string) *DNSRecord {
-	var record = &DNSRecord{
-		Type:  data.Type,
-		Name:  libdns.AbsoluteName(data.Name, zone),
-		Value: data.Data,
-	}
-
-	if record.Name[len(record.Name)-1] != '.' {
-		record.Name += "."
-	}
-
-	if x := data.TTL.Seconds(); x > 0 && x <= 86400 {
-		record.TTL = int(x)
-	} else {
-		record.TTL = 3600
-	}
-
-	return record
-}
-
-func (a *ApiClient) SetDNSList(ctx context.Context, zone string, changes provider.ChangeList) ([]libdns.Record, error) {
-
-	if false == changes.Has(provider.Delete|provider.Create) {
-		return nil, nil
-	}
-
-	type setPayload struct {
-		Records []*DNSRecord `json:"records"`
-	}
-
-	var payload = &setPayload{
-		Records: make([]*DNSRecord, 0),
-	}
-
-	for record := range changes.Iterate(provider.NoChange | provider.Create) {
-		payload.Records = append(payload.Records, MarshallDNSRecords(record, zone))
-	}
-
-	var buf = new(bytes.Buffer)
-
-	if err := json.NewEncoder(buf).Encode(payload); err != nil {
-		return nil, err
-	}
-
-	var object status
-
-	if err := a.fetch(ctx, a.toDnsPath(zone), http.MethodPut, buf, &object); err != nil {
-		return nil, err
-	}
-
-	if err := object.Error(); err != nil {
-		return nil, err
-	}
-
-	return nil, nil
-}
-func (a *ApiClient) GetDNSList(ctx context.Context, zone string) ([]libdns.Record, error) {
-
-	type recordData struct {
-		Domain  string `json:"domain"`
-		Records []*DNSRecord
-	}
+// GetRecords returns all records of a zone.
+func (a *ApiClient) GetRecords(ctx context.Context, zone string) ([]DNSRecord, error) {
 
 	var object struct {
-		status
-		Data *recordData `json:"data"`
+		Data *struct {
+			Records []DNSRecord `json:"records"`
+		} `json:"data"`
 	}
 
-	if err := a.fetch(ctx, a.toDnsPath(zone), http.MethodGet, nil, &object); err != nil {
+	if err := a.fetch(ctx, http.MethodGet, dnsPath(zone), nil, &object); err != nil {
 		return nil, err
 	}
 
-	var items = make([]libdns.Record, len(object.Data.Records))
-
-	for i, record := range object.Data.Records {
-		items[i] = MarshallRRRecord(record, zone)
+	if object.Data == nil {
+		return nil, errors.New("mijn.host: response without data")
 	}
 
-	return items, nil
+	return object.Data.Records, nil
 }
 
-var (
-	_ provider.Client          = (*ApiClient)(nil)
-	_ provider.ZoneAwareClient = (*ApiClient)(nil)
-)
+// AddRecord adds one value to a record set.
+func (a *ApiClient) AddRecord(ctx context.Context, zone string, record DNSRecord) error {
+	return a.fetch(ctx, http.MethodPost, dnsPath(zone), recordPayload{record}, nil)
+}
+
+// UpdateRecord replaces the value record.OldValue of a record set.
+func (a *ApiClient) UpdateRecord(ctx context.Context, zone string, record DNSRecord) error {
+	return a.fetch(ctx, http.MethodPatch, dnsPath(zone), recordPayload{record}, nil)
+}
+
+// DeleteRecord deletes one value from a record set.
+func (a *ApiClient) DeleteRecord(ctx context.Context, zone string, record DNSRecord) error {
+	return a.fetch(ctx, http.MethodDelete, dnsPath(zone), recordPayload{record}, nil)
+}

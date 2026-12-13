@@ -2,14 +2,9 @@ package client
 
 import (
 	"context"
+	"errors"
 	"net/http"
-
-	"github.com/pbergman/libdns-provider"
 )
-
-type domainsData struct {
-	Domains []*Domain `json:"domains"`
-}
 
 type Domain struct {
 	Id          int      `json:"id"`
@@ -20,26 +15,22 @@ type Domain struct {
 	Tags        []string `json:"tags"`
 }
 
-func (d *Domain) Name() string {
-	return d.Domain
-}
-
-func (a *ApiClient) Domains(ctx context.Context) ([]provider.Domain, error) {
+// Domains returns all domains of the account.
+func (a *ApiClient) Domains(ctx context.Context) ([]Domain, error) {
 
 	var object struct {
-		status
-		Data *domainsData `json:"data"`
+		Data *struct {
+			Domains []Domain `json:"domains"`
+		} `json:"data"`
 	}
 
-	if err := a.fetch(ctx, "domains", http.MethodGet, nil, &object); err != nil {
+	if err := a.fetch(ctx, http.MethodGet, "domains", nil, &object); err != nil {
 		return nil, err
 	}
 
-	var domains = make([]provider.Domain, len(object.Data.Domains))
-
-	for i, domain := 0, len(object.Data.Domains); i < domain; i++ {
-		domains[i] = object.Data.Domains[i]
+	if object.Data == nil {
+		return nil, errors.New("mijn.host: response without data")
 	}
 
-	return domains, nil
+	return object.Data.Domains, nil
 }
