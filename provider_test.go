@@ -35,7 +35,14 @@ func TestProvider_Unmarshall(t *testing.T) {
 	}
 }
 
+// TestProvider runs the libdns test suite against the real API. It creates and
+// deletes records, so it only runs for the zones named in ZONE. Without ZONE the
+// suite would use every domain of the account.
 func TestProvider(t *testing.T) {
+
+	if os.Getenv("API_KEY") == "" || os.Getenv("ZONE") == "" {
+		t.Skip("set API_KEY and ZONE to test against the real API")
+	}
 
 	var object = &Provider{
 		ApiKey: os.Getenv("API_KEY"),

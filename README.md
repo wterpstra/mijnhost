@@ -125,15 +125,14 @@ This will by default write to stdout but can set to any `io.Writer` by also sett
 
 ## Testing
 
-This library comes with a test suite that verifies the interface by creating a few test records, validating them, and then removing those records. To run the tests, you can use:
+`go test` runs against a fake API and needs no key.
+
+To also run the test suite against the real API, name a zone that holds nothing
+important. The suite creates and deletes records in it:
 
 ```shell
-API_KEY=<MIJN_HOST_KEY> go test
+API_KEY=<MIJN_HOST_KEY> ZONE=example.nl. go test -run 'TestProvider$' -v
 ```
 
-Or run more verbose test to dump all api requests and responses: 
-
-```shell
-API_KEY=<MIJN_HOST_KEY> DEBUG=1 go test -v 
-```
-
+Set `DEBUG` to log the API calls: `1` for one line per request, `2` adds the
+headers and `3` the bodies. The key is not logged.
